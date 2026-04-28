@@ -38,3 +38,7 @@ logs/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Local project memory
+项目记忆-教育问答机器人提示词工程.md
+*.baiduyun.uploading.cfg
