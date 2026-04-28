@@ -1,4 +1,4 @@
-"""MiniMax API 客户端封装（Anthropic 兼容接口）"""
+"""Generic LLM API client for Anthropic-compatible message APIs."""
 import httpx
 import json
 import os
@@ -11,7 +11,7 @@ except ImportError:
     load_dotenv = None
 
 
-class MinimaxClient:
+class LLMClient:
     def __init__(self):
         project_root = Path(__file__).resolve().parent.parent.parent
         env_path = project_root / ".env"
@@ -19,15 +19,24 @@ class MinimaxClient:
             load_dotenv(env_path)
 
         self.api_url = os.getenv(
-            "MINIMAX_API_URL",
-            "https://api.minimaxi.com/anthropic/v1/messages",
+            "LLM_API_URL",
+            "",
         )
-        self.api_key = os.getenv("MINIMAX_API_KEY", "").strip()
-        self.model = os.getenv("MINIMAX_MODEL", "MiniMax-M2.7")
+        self.api_key = os.getenv("LLM_API_KEY", "").strip()
+        self.model = os.getenv("LLM_MODEL", "").strip()
 
-        if not self.api_key:
+        missing = [
+            name
+            for name, value in {
+                "LLM_API_URL": self.api_url,
+                "LLM_API_KEY": self.api_key,
+                "LLM_MODEL": self.model,
+            }.items()
+            if not value
+        ]
+        if missing:
             raise ValueError(
-                "MINIMAX_API_KEY is not set. Copy .env.example to .env and fill in your API key."
+                f"{', '.join(missing)} is not set. Copy .env.example to .env and fill in your model API settings."
             )
 
     def _build_headers(self) -> dict:

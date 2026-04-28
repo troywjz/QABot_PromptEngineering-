@@ -3,7 +3,7 @@ import json
 import re
 import time
 from typing import Iterator
-from src.llm.minimax_client import MinimaxClient
+from src.llm.llm_client import LLMClient
 from src.prompt.qa_prompts import SYSTEM_PROMPT, USER_TEMPLATE
 from src.models.qa_response import QAResponse
 from src.logs.logger import Logger, ChatLog
@@ -12,7 +12,7 @@ from src.prompt.prompts.prompt_manager import PromptManager
 
 class QAService:
     def __init__(self):
-        self.llm_client = MinimaxClient()
+        self.llm_client = LLMClient()
         self.logger = Logger()
         self.prompt_manager = PromptManager()
 
