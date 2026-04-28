@@ -22,8 +22,8 @@
 1. 克隆项目：
 
 ```bash
-git clone <your-repository-url>
-cd QABot_PromptEngineering
+git clone https://github.com/troywjz/QABot_PromptEngineering-.git
+cd QABot_PromptEngineering-
 ```
 
 2. 创建并激活 Python 虚拟环境：
@@ -150,8 +150,8 @@ Any model service can be used as long as it is compatible with the Anthropic-sty
 1. Clone the repository:
 
 ```bash
-git clone <your-repository-url>
-cd QABot_PromptEngineering
+git clone https://github.com/troywjz/QABot_PromptEngineering-.git
+cd QABot_PromptEngineering-
 ```
 
 2. Create and activate a Python virtual environment:
