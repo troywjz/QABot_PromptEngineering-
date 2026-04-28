@@ -1,0 +1,40 @@
+# Python cache and build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE and local editor settings
+.idea/
+.vscode/
+
+# Local assistant/tooling state
+.claude/
+
+# Logs and runtime data
+logs/
+*.log
+*.sqlite
+*.sqlite3
+*.db
+
+# Environment and secret files
+.env
+.env.*
+!.env.example
+*.local.yaml
+*.local.yml
+
+# OS files
+.DS_Store
+Thumbs.db

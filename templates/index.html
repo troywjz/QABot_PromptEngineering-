@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>教育知识问答机器人</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            width: 100%;
+            max-width: 800px;
+            padding: 32px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 24px;
+            font-size: 24px;
+        }
+
+        .chat-box {
+            border: 1px solid #e0e0e0;
+            border-radius: 12px;
+            padding: 20px;
+            min-height: 300px;
+            max-height: 500px;
+            overflow-y: auto;
+            margin-bottom: 20px;
+            background: #fafafa;
+        }
+
+        .user-message, .ai-message {
+            margin-bottom: 16px;
+            padding: 12px 16px;
+            border-radius: 12px;
+            line-height: 1.6;
+        }
+
+        .user-message {
+            background: #e3f2fd;
+            color: #1565c0;
+            margin-left: 40px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        .ai-message {
+            background: #f5f5f5;
+            color: #333;
+            margin-right: 40px;
+        }
+
+        .ai-message .label {
+            font-size: 12px;
+            color: #888;
+            margin-bottom: 8px;
+        }
+
+        .ai-message .answer {
+            color: #2e7d32;
+            font-weight: bold;
+            margin-bottom: 8px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        .ai-message .analysis {
+            margin-bottom: 8px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        .ai-message .meta {
+            display: flex;
+            gap: 16px;
+            font-size: 13px;
+            color: #666;
+            background: #e8f5e9;
+            padding: 8px 12px;
+            border-radius: 8px;
+        }
+
+        .ai-message .meta span {
+            display: flex;
+            align-items: center;
+        }
+
+        .input-area {
+            display: flex;
+            gap: 12px;
+        }
+
+        #questionInput {
+            flex: 1;
+            padding: 14px 18px;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            font-size: 16px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        textarea {
+            flex: 1;
+            padding: 14px 18px;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            font-size: 16px;
+            font-family: inherit;
+            resize: vertical;
+            min-height: 60px;
+            max-height: 200px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        textarea:focus {
+            border-color: #667eea;
+        }
+
+        textarea:disabled {
+            background: #f5f5f5;
+            cursor: not-allowed;
+        }
+
+        button {
+            padding: 14px 28px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            align-self: flex-end;
+        }
+
+        button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error {
+            color: #d32f2f;
+            background: #ffebee;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>教育知识问答机器人</h1>
+
+        <div class="chat-box" id="chatBox">
+            <div class="ai-message">
+                <div class="label">AI 助手</div>
+                您好！我是知识问答机器人，请输入您的问题，我会为您提供答案、详细解析以及涉及的章节和知识点。
+            </div>
+        </div>
+
+        <div id="errorBox"></div>
+
+        <div class="input-area">
+            <textarea
+                id="questionInput"
+                placeholder="请输入您的问题..."
+                rows="3"
+            ></textarea>
+            <button id="askBtn" onclick="sendQuestion()">提问</button>
+        </div>
+    </div>
+
+    <script>
+        const chatBox = document.getElementById('chatBox');
+        const questionInput = document.getElementById('questionInput');
+        const askBtn = document.getElementById('askBtn');
+        const errorBox = document.getElementById('errorBox');
+
+        // 前端配置（从服务器获取）
+        let frontendConfig = { typewriter_speed: 25 };
+
+        // 页面加载时获取配置
+        fetch('/api/config')
+            .then(response => response.json())
+            .then(config => {
+                frontendConfig = config;
+            })
+            .catch(() => {
+                // 使用默认配置
+            });
+
+        // 按 Shift+Enter 换行，Enter 发送
+        questionInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendQuestion();
+            }
+        });
+
+        async function sendQuestion() {
+            const question = questionInput.value.trim();
+            if (!question) return;
+
+            // 显示用户消息
+            addUserMessage(question);
+            questionInput.value = '';
+
+            // 禁用输入
+            setLoading(true);
+
+            try {
+                const response = await fetch('/api/chat/stream', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ question: question }),
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+
+                // 创建 AI 消息容器
+                const aiDiv = createAIMessageContainer();
+                const answerDiv = aiDiv.querySelector('.answer');
+                const analysisDiv = aiDiv.querySelector('.analysis');
+                const metaDiv = aiDiv.querySelector('.meta');
+
+                let fullContent = '';
+                let sseBuffer = '';
+
+                // 简单的转义处理
+                function unescapeJson(str) {
+                    return str.replace(/\\n/g, '\n')
+                              .replace(/\\t/g, '\t')
+                              .replace(/\\"/g, '"')
+                              .replace(/\\\\/g, '\\');
+                }
+
+                // 从 JSON 字符串中安全提取字段值
+                function extractFieldValue(content, fieldName) {
+                    const searchKey = '"' + fieldName + '":';
+                    const startIdx = content.indexOf(searchKey);
+                    if (startIdx === -1) return null;
+
+                    let pos = startIdx + searchKey.length;
+                    while (pos < content.length && (content[pos] === ' ' || content[pos] === '\n')) pos++;
+
+                    if (content[pos] !== '"') return null;
+                    pos++;
+
+                    let value = '';
+                    while (pos < content.length) {
+                        const ch = content[pos];
+                        if (ch === '\\' && pos + 1 < content.length) {
+                            value += ch + content[pos + 1];
+                            pos += 2;
+                        } else if (ch === '"') {
+                            return { value: unescapeJson(value), endPos: pos };
+                        } else {
+                            value += ch;
+                            pos++;
+                        }
+                    }
+                    return null;
+                }
+
+                // 打字机效果显示文本
+                function typeWriter(element, text, startIndex, callback) {
+                    let index = startIndex;
+                    const speed = frontendConfig.typewriter_speed || 25; // 从配置获取，默认 25ms
+
+                    function type() {
+                        if (index < text.length) {
+                            element.innerHTML += escapeHtml(text.charAt(index));
+                            index++;
+                            scrollToBottom();
+                            setTimeout(type, speed);
+                        } else if (callback) {
+                            callback();
+                        }
+                    }
+                    type();
+                }
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    const chunk = decoder.decode(value);
+                    sseBuffer += chunk;
+                    const events = sseBuffer.split('\n\n');
+                    sseBuffer = events.pop() || '';
+
+                    for (const event of events) {
+                        if (event.startsWith('data: ')) {
+                            const data = event.slice(6);
+                            if (data === '[DONE]') break;
+                            if (data.startsWith('[ERROR]')) {
+                                showError(data.slice(7));
+                                return;
+                            }
+
+                            try {
+                                const decoded = JSON.parse(data);
+                                fullContent += decoded;
+                            } catch (e) {}
+                        }
+                    }
+                }
+
+                // 流式结束，解析完整 JSON 并打字机显示
+                const jsonMatch = extractJson(fullContent);
+                let parsed = null;
+
+                if (jsonMatch) {
+                    try {
+                        parsed = JSON.parse(jsonMatch);
+                    } catch (e) {
+                        answerDiv.innerHTML = '响应格式异常';
+                        analysisDiv.innerHTML = escapeHtml(fullContent.slice(0, 500));
+                    }
+                } else {
+                    answerDiv.innerHTML = '响应格式异常';
+                    analysisDiv.innerHTML = escapeHtml(fullContent.slice(0, 500));
+                }
+
+                if (parsed) {
+                    // 立即显示答案
+                    answerDiv.innerHTML = '答案：' + escapeHtml(parsed.answer);
+
+                    // 打字机效果显示 analysis
+                    if (parsed.analysis) {
+                        analysisDiv.innerHTML = '';
+                        typeWriter(analysisDiv, parsed.analysis, 0, function() {
+                            // analysis 显示完成后，显示章节和知识点
+                            if (parsed.chapter) {
+                                aiDiv.querySelector('.chapter').textContent = '📚 章节：' + parsed.chapter;
+                            }
+                            if (parsed.knowledge_point) {
+                                aiDiv.querySelector('.knowledge_point').textContent = '📖 知识点：' + parsed.knowledge_point;
+                            }
+                            metaDiv.style.display = 'flex';
+                            scrollToBottom();
+                        });
+                    } else {
+                        // 没有 analysis，直接显示章节和知识点
+                        if (parsed.chapter) {
+                            aiDiv.querySelector('.chapter').textContent = '📚 章节：' + parsed.chapter;
+                        }
+                        if (parsed.knowledge_point) {
+                            aiDiv.querySelector('.knowledge_point').textContent = '📖 知识点：' + parsed.knowledge_point;
+                        }
+                        metaDiv.style.display = 'flex';
+                    }
+                }
+
+                scrollToBottom();
+
+            } catch (error) {
+                showError('网络错误，请检查服务是否启动');
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        // 从累积文本中提取JSON（支持```json块或裸JSON）
+        function extractJson(text) {
+            // 去掉前导空白
+            text = text.trim();
+
+            // 如果以 ```json 开头，检查是否完整
+            if (text.startsWith('```json')) {
+                // 需要 ``` 结束标记
+                if (text.endsWith('```')) {
+                    // 提取中间部分
+                    let inner = text.slice(7, -3).trim();
+                    try {
+                        JSON.parse(inner);
+                        return inner;
+                    } catch (e) {
+                        // JSON 内容有问题
+                    }
+                }
+                // ```json 块不完整，返回 null 等待更多数据
+                return null;
+            }
+
+            // 尝试从 ```json ``` 块中提取（可能在中间位置）
+            let match = text.match(/```json\s*([\s\S]*?)\s*```/);
+            if (match) {
+                let jsonStr = match[1].trim();
+                try {
+                    JSON.parse(jsonStr);
+                    return jsonStr;
+                } catch (e) {
+                    // JSON 内容有问题
+                }
+            }
+
+            // 尝试直接解析完整文本（裸 JSON）
+            try {
+                JSON.parse(text);
+                return text;
+            } catch (e) {
+                // 不完整，继续累积
+            }
+            return null;
+        }
+
+        function createAIMessageContainer() {
+            const div = document.createElement('div');
+            div.className = 'ai-message';
+            div.innerHTML = `
+                <div class="label">AI 助手</div>
+                <div class="answer">思考中...</div>
+                <div class="analysis"></div>
+                <div class="meta" style="display:none;">
+                    <span class="chapter">📚 章节：-</span>
+                    <span class="knowledge_point">📖 知识点：-</span>
+                </div>
+            `;
+            chatBox.appendChild(div);
+            return div;
+        }
+
+        function addUserMessage(text) {
+            const div = document.createElement('div');
+            div.className = 'user-message';
+            div.textContent = text;
+            chatBox.appendChild(div);
+            scrollToBottom();
+        }
+
+        function addAIMessage(data) {
+            const div = document.createElement('div');
+            div.className = 'ai-message';
+            div.innerHTML = `
+                <div class="label">AI 助手</div>
+                <div class="answer">答案：${escapeHtml(data.answer)}</div>
+                <div class="analysis">${escapeHtml(data.analysis)}</div>
+                <div class="meta">
+                    <span>📚 章节：${escapeHtml(data.chapter)}</span>
+                    <span>📖 知识点：${escapeHtml(data.knowledge_point)}</span>
+                </div>
+            `;
+            chatBox.appendChild(div);
+            scrollToBottom();
+        }
+
+        function showError(message) {
+            errorBox.innerHTML = `<div class="error">${escapeHtml(message)}</div>`;
+            setTimeout(() => errorBox.innerHTML = '', 5000);
+        }
+
+        function setLoading(loading) {
+            questionInput.disabled = loading;
+            askBtn.disabled = loading;
+            askBtn.innerHTML = loading ? '<span class="loading"></span>思考中...' : '提问';
+        }
+
+        function scrollToBottom() {
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
