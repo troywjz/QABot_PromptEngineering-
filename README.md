@@ -124,6 +124,10 @@ python scripts/evaluate_prompts.py --difficulty hard
 python scripts/evaluate_prompts.py --limit 5 --output logs/my_eval.json
 ```
 
+### 5. 开源协议
+
+本项目使用 MIT License。你可以自由使用、修改和分发本项目代码，但需要保留原始版权和许可证声明。
+
 ## English
 
 This is a prompt engineering project for educational Q&A scenarios. The project is not tied to a single model provider. Instead, it provides a runnable prototype for designing, managing, testing, and improving prompts. After a user enters a learning question, the system calls a compatible large language model API and asks the model to return structured fields, including the direct answer, detailed explanation, related chapter, and knowledge point.
@@ -247,3 +251,7 @@ Use a custom output path:
 ```bash
 python scripts/evaluate_prompts.py --limit 5 --output logs/my_eval.json
 ```
+
+### 5. License
+
+This project is licensed under the MIT License. You may freely use, modify, and distribute the code, provided that the original copyright and license notice are retained.
