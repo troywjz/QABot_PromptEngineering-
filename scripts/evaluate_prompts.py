@@ -14,6 +14,7 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
 from src.evaluation.evaluator import Evaluator
+from src.evaluation.bad_case import BadCaseAnalyzer
 from src.prompt.prompts.test_cases import TestCase, TestCaseSet
 from src.prompt.qa_prompts import SYSTEM_PROMPT, USER_TEMPLATE
 from src.services.qa_service import QAService
@@ -41,6 +42,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Stop immediately when one case raises an exception.",
     )
+    parser.add_argument(
+        "--report-only",
+        action="store_true",
+        help="Skip evaluation, just output existing bad case report.",
+    )
     return parser.parse_args()
 
 
@@ -55,8 +61,36 @@ def select_cases(args: argparse.Namespace) -> list[TestCase]:
     return cases
 
 
+def print_bad_case_summary(analyzer: BadCaseAnalyzer):
+    """打印 Bad Case 摘要"""
+    summary = analyzer.get_summary()
+    if summary["total"] == 0:
+        print("\nBad Case: 无，所有用例通过")
+        return
+
+    print(f"\nBad Case 摘要 (共 {summary['total']} 个):")
+    for error_type, count in summary["by_error_type"].items():
+        print(f"  - {error_type}: {count} 个")
+    if summary["most_common"]:
+        print(f"  最常见错误: {summary['most_common'][0]} ({summary['most_common'][1]} 次)")
+
+    report_path = analyzer.export_report()
+    print(f"  改进报告已导出: {report_path}")
+
+
+def report_only():
+    """仅输出已有 bad case 报告"""
+    analyzer = BadCaseAnalyzer()
+    print_bad_case_summary(analyzer)
+
+
 def main() -> int:
     args = parse_args()
+
+    if args.report_only:
+        report_only()
+        return 0
+
     cases = select_cases(args)
 
     if not cases:
@@ -71,7 +105,8 @@ def main() -> int:
         return 0
 
     service = QAService()
-    evaluator = Evaluator()
+    bad_case_analyzer = BadCaseAnalyzer()
+    evaluator = Evaluator(bad_case_analyzer=bad_case_analyzer)
 
     for index, case in enumerate(cases, start=1):
         print(f"\nRunning case {index}/{len(cases)}: {case.question}")
@@ -106,6 +141,10 @@ def main() -> int:
     print(f"format_accuracy={summary['format_accuracy']}%")
     print(f"error_breakdown={summary['error_breakdown']}")
     print(f"saved_to={args.output or 'logs/evaluation_results.json'}")
+
+    # 输出 Bad Case 报告
+    print_bad_case_summary(bad_case_analyzer)
+
     return 0
 
 

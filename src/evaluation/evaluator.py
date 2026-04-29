@@ -10,6 +10,11 @@ from src.prompt.prompts.test_cases import TestCase
 from src.models.qa_response import QAResponse
 from src.services.classifier import DomainClassifier
 
+# 延迟导入避免循环依赖
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from src.evaluation.bad_case import BadCaseAnalyzer
+
 
 @dataclass
 class EvaluationResult:
@@ -32,8 +37,9 @@ class EvaluationResult:
 class Evaluator:
     """Prompt 效果评估器"""
 
-    def __init__(self):
+    def __init__(self, bad_case_analyzer: "BadCaseAnalyzer" = None):
         self.results: list[EvaluationResult] = []
+        self.bad_case_analyzer = bad_case_analyzer
 
     def evaluate(self, case: TestCase, response_text: str, qa_response: QAResponse) -> EvaluationResult:
         """评估一次 Prompt 效果"""
@@ -54,6 +60,11 @@ class Evaluator:
             error_type=error_type,
         )
         self.results.append(result)
+
+        # 自动记录 Bad Case
+        if self.bad_case_analyzer and (error_type is not None or score < 50):
+            self.bad_case_analyzer.record_from_result(result)
+
         return result
 
     def _check_format(self, response_text: str) -> bool:

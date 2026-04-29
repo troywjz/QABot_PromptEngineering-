@@ -11,16 +11,21 @@ class BadCase:
     """Bad Case 记录"""
     question: str
     raw_response: str
-    error_type: str  # format_error, parse_error, missing_field, wrong_domain, hallucination
+    error_type: str  # format_error, parse_error, missing_field, fallback_response, wrong_domain
     expected_behavior: str
     actual_behavior: str
     improvement_hint: str
     prompt_version: str
+    domain: Optional[str] = None
+    score: float = 0.0
+    missing_keywords: list = None
     created_at: str = None
 
     def __post_init__(self):
         if self.created_at is None:
             self.created_at = datetime.now().isoformat()
+        if self.missing_keywords is None:
+            self.missing_keywords = []
 
 
 class BadCaseAnalyzer:
@@ -78,6 +83,63 @@ class BadCaseAnalyzer:
             actual_behavior=f"发生了 {error_type} 错误",
             improvement_hint=improvement_hints.get(error_type, "需要进一步分析"),
             prompt_version=prompt_version,
+        )
+        self.add_case(bad_case)
+
+    def record_from_result(self, result):
+        """从 EvaluationResult 记录 Bad Case（含完整评估上下文）"""
+        from src.evaluation.evaluator import EvaluationResult
+
+        case = result.case
+        resp = result.response
+
+        # 计算未命中的关键词
+        if case.expected_keywords:
+            text = (resp.answer + " " + resp.analysis).lower()
+            missing = [kw for kw in case.expected_keywords if kw.lower() not in text]
+        else:
+            missing = []
+
+        # 根据错误类型 + 上下文生成具体的改进提示
+        hint_parts = []
+        if result.error_type == "format_error":
+            hint_parts.append("Prompt 需更强调只输出纯 JSON，禁止 Markdown 代码块")
+        elif result.error_type == "parse_error":
+            hint_parts.append("JSON 解析失败，需优化 Prompt 使输出更稳定")
+        elif result.error_type == "missing_field":
+            empty_fields = []
+            for f in ["answer", "analysis", "chapter", "knowledge_point"]:
+                v = getattr(resp, f, None)
+                if not v or v == "未知":
+                    empty_fields.append(f)
+            hint_parts.append(f"以下字段为空: {', '.join(empty_fields)}，Prompt 需强调所有字段必须有值")
+        elif result.error_type == "fallback_response":
+            hint_parts.append("模型返回了兜底响应，可能未理解问题或 Prompt 约束不够")
+
+        if not result.domain_correct and case.expected_domain:
+            hint_parts.append(f"领域不匹配：期望 {case.expected_domain}，但答案中未找到相关关键词")
+        if missing:
+            hint_parts.append(f"以下期望关键词未命中: {', '.join(missing[:5])}")
+
+        expected_desc = "返回 JSON 格式，包含 answer/analysis/chapter/knowledge_point 四个字段"
+        if case.expected_domain:
+            expected_desc += f"，领域为 {case.expected_domain}"
+        if case.expected_keywords:
+            expected_desc += f"，答案应包含关键词: {', '.join(case.expected_keywords[:3])}"
+
+        bad_case = BadCase(
+            question=case.question,
+            raw_response=result.raw_response,
+            error_type=result.error_type or "low_score",
+            expected_behavior=expected_desc,
+            actual_behavior=f"得分 {result.score}/100，格式{'正确' if result.format_correct else '错误'}，"
+                           f"领域{'匹配' if result.domain_correct else '不匹配'}，"
+                           f"关键词命中率 {result.keyword_hit_rate:.0%}",
+            improvement_hint="；".join(hint_parts) if hint_parts else "整体得分偏低，需综合优化 Prompt",
+            prompt_version="unknown",
+            domain=case.expected_domain,
+            score=result.score,
+            missing_keywords=missing,
         )
         self.add_case(bad_case)
 
