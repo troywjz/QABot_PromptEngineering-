@@ -90,6 +90,7 @@ def main() -> int:
                 f"{status}: score={result.score}, "
                 f"format_correct={result.format_correct}, "
                 f"domain_correct={result.domain_correct}, "
+                f"keyword_hit={result.keyword_hit_rate:.0%}, "
                 f"error_type={result.error_type or 'none'}"
             )
         except Exception as exc:

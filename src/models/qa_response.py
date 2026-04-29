@@ -26,6 +26,7 @@ class ChatRequest(BaseModel):
     """用户请求模型"""
 
     question: str = Field(description="用户问题", min_length=1, max_length=1000)
+    session_id: Optional[str] = Field(default=None, description="会话 ID，用于多轮对话")
 
 
 class ChatResponse(BaseModel):

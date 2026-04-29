@@ -192,7 +192,7 @@
 </head>
 <body>
     <div class="container">
-        <h1>教育知识问答机器人</h1>
+        <h1>教育知识问答机器人 <button id="newSessionBtn" onclick="newSession()" style="font-size:13px; padding:6px 14px; margin-left:12px; vertical-align:middle;">新对话</button></h1>
 
         <div class="chat-box" id="chatBox">
             <div class="ai-message">
@@ -221,16 +221,34 @@
 
         // 前端配置（从服务器获取）
         let frontendConfig = { typewriter_speed: 25 };
+        let sessionId = null;
 
-        // 页面加载时获取配置
-        fetch('/api/config')
-            .then(response => response.json())
-            .then(config => {
-                frontendConfig = config;
-            })
-            .catch(() => {
-                // 使用默认配置
-            });
+        // 页面加载时获取配置并创建会话
+        Promise.all([
+            fetch('/api/config').then(r => r.json()).catch(() => ({ typewriter_speed: 25 })),
+            fetch('/api/session/new', { method: 'POST' }).then(r => r.json()).catch(() => null),
+        ]).then(([config, sessionRes]) => {
+            frontendConfig = config;
+            if (sessionRes && sessionRes.data) {
+                sessionId = sessionRes.data.session_id;
+            }
+        });
+
+        // 新对话：创建新 session 并清空聊天记录
+        async function newSession() {
+            try {
+                const res = await fetch('/api/session/new', { method: 'POST' });
+                const data = await res.json();
+                sessionId = data.data.session_id;
+            } catch (e) {}
+            // 清空聊天区域，保留欢迎语
+            chatBox.innerHTML = `
+                <div class="ai-message">
+                    <div class="label">AI 助手</div>
+                    您好！我是知识问答机器人，请输入您的问题，我会为您提供答案、详细解析以及涉及的章节和知识点。
+                </div>
+            `;
+        }
 
         // 按 Shift+Enter 换行，Enter 发送
         questionInput.addEventListener('keydown', function(e) {
@@ -257,7 +275,7 @@
                     headers: {
                         'Content-Type': 'application/json',
                     },
-                    body: JSON.stringify({ question: question }),
+                    body: JSON.stringify({ question: question, session_id: sessionId }),
                 });
 
                 const reader = response.body.getReader();

@@ -2,12 +2,14 @@
 import json
 import re
 import time
-from typing import Iterator
+from typing import Iterator, Optional
 from src.llm.llm_client import LLMClient
 from src.prompt.qa_prompts import SYSTEM_PROMPT, USER_TEMPLATE
 from src.models.qa_response import QAResponse
 from src.logs.logger import Logger, ChatLog
 from src.prompt.prompts.prompt_manager import PromptManager
+from src.services.classifier import DomainClassifier
+from src.services.conversation import conversation_manager
 
 
 class QAService:
@@ -16,28 +18,73 @@ class QAService:
         self.logger = Logger()
         self.prompt_manager = PromptManager()
 
-    def ask(self, question: str, session_id: str = "default") -> QAResponse:
+        # 从 PromptManager 获取当前活跃版本
+        active = self.prompt_manager.get_active_prompt()
+        self.system_prompt = active.system_prompt
+        self.user_template = active.user_template
+
+    def _build_system_prompt(self, question: str) -> tuple[str, str]:
+        """根据问题领域构建增强的 System Prompt，返回 (system_prompt, domain)"""
+        domain, confidence = DomainClassifier.classify(question)
+        base_prompt = self.system_prompt
+
+        if confidence > 0.5:
+            domain_hint = DomainClassifier.get_domain_prompt(domain)
+            if domain_hint:
+                base_prompt = domain_hint + "\n\n" + base_prompt
+
+        return base_prompt, domain
+
+    def _build_messages(
+        self, question: str, session_id: Optional[str]
+    ) -> tuple[list[dict], str]:
+        """构建完整的 messages 列表（含多轮历史），返回 (messages, domain)"""
+        system_prompt, domain = self._build_system_prompt(question)
+        user_prompt = self.user_template.format(question=question)
+
+        messages = [{"role": "system", "content": system_prompt}]
+
+        # 如果有 session，追加历史上下文
+        if session_id:
+            session = conversation_manager.get_session(session_id)
+            if session:
+                history = session.get_history(max_turns=5)
+                messages.extend(history)
+                session.add_user_message(question)
+
+        messages.append({"role": "user", "content": user_prompt})
+        return messages, domain
+
+    def ask(self, question: str, session_id: Optional[str] = None) -> QAResponse:
         start_time = time.time()
 
-        user_prompt = USER_TEMPLATE.format(question=question)
+        messages, domain = self._build_messages(question, session_id)
+        system_content = messages[0]["content"]
+        user_content = messages[-1]["content"]
 
         try:
             response_text = self.llm_client.chat_with_system_prompt(
-                user_message=user_prompt,
-                system_prompt=SYSTEM_PROMPT,
+                user_message=user_content,
+                system_prompt=system_content,
                 temperature=0.3,
             )
 
             qa_response = self._parse_response(response_text)
-
             latency_ms = (time.time() - start_time) * 1000
 
+            # 如果有 session，保存助手回复
+            if session_id:
+                session = conversation_manager.get_session(session_id)
+                if session:
+                    session.add_assistant_message(response_text)
+
             self._log_success(
-                session_id=session_id,
+                session_id=session_id or "default",
                 question=question,
                 qa_response=qa_response,
                 raw_response=response_text,
                 latency_ms=latency_ms,
+                domain=domain,
             )
 
             return qa_response
@@ -45,10 +92,11 @@ class QAService:
         except Exception as e:
             latency_ms = (time.time() - start_time) * 1000
             self._log_error(
-                session_id=session_id,
+                session_id=session_id or "default",
                 question=question,
                 error=str(e),
                 latency_ms=latency_ms,
+                domain=domain,
             )
             raise
 
@@ -59,6 +107,7 @@ class QAService:
         qa_response: QAResponse,
         raw_response: str,
         latency_ms: float,
+        domain: str = "general",
     ):
         try:
             chat_log = ChatLog(
@@ -71,6 +120,7 @@ class QAService:
                 prompt_version=self.prompt_manager.ACTIVE_VERSION,
                 latency_ms=latency_ms,
                 raw_response=raw_response,
+                domain=domain,
             )
             self.logger.log(chat_log)
         except Exception:
@@ -82,6 +132,7 @@ class QAService:
         question: str,
         error: str,
         latency_ms: float,
+        domain: str = "general",
     ):
         try:
             chat_log = ChatLog(
@@ -95,6 +146,7 @@ class QAService:
                 latency_ms=latency_ms,
                 raw_response="",
                 error=error,
+                domain=domain,
             )
             self.logger.log(chat_log)
         except Exception:
@@ -122,7 +174,6 @@ class QAService:
         """规范化文本：压缩连续空行为最多一个换行"""
         if not text:
             return text
-        # 将2个及以上的连续换行压缩为1个
         text = re.sub(r'\n{2,}', '\n', text)
         return text.strip()
 
@@ -137,18 +188,18 @@ class QAService:
 
         return text.strip()
 
-    def stream_ask(self, question: str, session_id: str = "default") -> Iterator[str]:
+    def stream_ask(
+        self, question: str, session_id: Optional[str] = None
+    ) -> Iterator[str]:
         """流式问答，边生成边返回 token"""
         start_time = time.time()
-        user_prompt = USER_TEMPLATE.format(question=question)
+
+        messages, domain = self._build_messages(question, session_id)
 
         try:
             full_response = ""
             for token in self.llm_client.chat_stream(
-                messages=[
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": user_prompt},
-                ],
+                messages=messages,
                 temperature=0.3,
             ):
                 full_response += token
@@ -157,20 +208,28 @@ class QAService:
             latency_ms = (time.time() - start_time) * 1000
             qa_response = self._parse_response(full_response)
 
+            # 如果有 session，保存助手回复
+            if session_id:
+                session = conversation_manager.get_session(session_id)
+                if session:
+                    session.add_assistant_message(full_response)
+
             self._log_success(
-                session_id=session_id,
+                session_id=session_id or "default",
                 question=question,
                 qa_response=qa_response,
                 raw_response=full_response,
                 latency_ms=latency_ms,
+                domain=domain,
             )
 
         except Exception as e:
             latency_ms = (time.time() - start_time) * 1000
             self._log_error(
-                session_id=session_id,
+                session_id=session_id or "default",
                 question=question,
                 error=str(e),
                 latency_ms=latency_ms,
+                domain=domain,
             )
             raise
